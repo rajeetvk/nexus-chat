@@ -9,7 +9,7 @@ WORKDIR /app
 COPY package*.json ./
 
 # Install only production dependencies
-RUN npm ci --only=production
+RUN npm ci --omit=dev
 
 # Copy the rest of the application code
 COPY . .
@@ -19,6 +19,9 @@ EXPOSE 9000
 
 # Set environment to production
 ENV NODE_ENV=production
+
+# Run as the built-in non-root user
+USER node
 
 # Start the application
 CMD ["node", "index.js"]
