@@ -269,6 +269,12 @@
             logout(); // Kick them out if token is fake/expired
         });
 
+        // The server closes the connection when the token expires.
+        // Connecting again is refused, and connect_error then opens the login page.
+        socket.on('disconnect', (reason) => {
+            if (reason === 'io server disconnect') socket.connect();
+        });
+
         const messages = document.getElementById('messages');
         const form = document.getElementById('form');
         const input = document.getElementById('input');

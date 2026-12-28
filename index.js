@@ -65,6 +65,9 @@ io.on('connection', (socket) => {
     onlineUsers.set(socket.user.username, socket.id);
     io.emit('online users', Array.from(onlineUsers.keys()));
 
+    // Close the connection when the token expires
+    const expiryTimer = setTimeout(() => socket.disconnect(true), socket.user.exp * 1000 - Date.now());
+
     // Take the newest 50 messages, then put them back in reading order
     db.any(`SELECT username, text FROM (
                 SELECT messages.id, users.username, messages.text
@@ -116,6 +119,7 @@ socket.on('stop typing', () => {
 });
 
 socket.on('disconnect', () => {
+    clearTimeout(expiryTimer);
     console.log('User disconnected:', socket.user.username);
 
     onlineUsers.delete(socket.user.username);
