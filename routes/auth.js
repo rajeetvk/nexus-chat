@@ -4,17 +4,26 @@ const bcrypt = require('bcrypt');
 const jwt = require('jsonwebtoken');
 const db = require('../config/db');
 
+const USERNAME_RULE = /^[A-Za-z0-9_]{3,20}$/;
+
 
 
 // 1. USER REGISTRATION
 
 router.post('/register', async (req, res) => {
     try {
-        const { username, password } = req.body;
+        const { username, password } = req.body || {};
         if (!username || !password) return res.status(400).json({ error: "Please provide username and password" });
+        if (typeof username !== 'string' || !USERNAME_RULE.test(username)) {
+            return res.status(400).json({ error: "Username must be 3 to 20 letters, numbers or underscores" });
+        }
+        // bcrypt only reads the first 72 bytes of a password
+        if (typeof password !== 'string' || password.length < 8 || Buffer.byteLength(password) > 72) {
+            return res.status(400).json({ error: "Password must be 8 to 72 characters" });
+        }
 
-        // Check if user already exists (using pg-promise)
-        const userExists = await db.query('SELECT * FROM users WHERE username =$1', [username]);
+        // Check if user already exists. Ignore case, so "ASHA" cannot copy "asha"
+        const userExists = await db.any('SELECT id FROM users WHERE LOWER(username) = LOWER($1)', [username]);
         if (userExists.length > 0) {
             return res.status(400).json({ error: "Username already taken.Try another one." });
         }
@@ -26,7 +35,11 @@ router.post('/register', async (req, res) => {
 
     }
     catch (error) {
-        console.log(error);
+        // 23505 = unique value already exists (two sign-ups at the same moment)
+        if (error.code === '23505') {
+            return res.status(400).json({ error: "Username already taken.Try another one." });
+        }
+        console.error(error);
         res.status(500).json({ error: "Server Error while registration" });
     }
 })
