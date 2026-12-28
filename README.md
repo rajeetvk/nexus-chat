@@ -13,7 +13,8 @@ A real-time chat application built with Node.js, Express, Socket.IO and PostgreS
 * **Chat history:** The newest 50 global messages load when you connect.
 * **Private messages:** One-to-one messages to an online user. They are not saved, so they disappear on refresh or reconnect.
 * **Authentication:** Passwords are hashed with `bcrypt`. Login returns a JWT that is valid for 1 hour.
-* **Protected sockets:** The JWT is verified during the Socket.IO handshake, before any chat event is accepted.
+* **Protected sockets:** The JWT is verified during the Socket.IO handshake, and the connection is closed when the token expires.
+* **Rate limits:** Limits on login attempts, sign-ups and messages (see [Security](#security)).
 * **Online users:** A live list, kept in server memory.
 * **Typing indicator:** Clears 2 seconds after the last key press.
 
@@ -21,7 +22,7 @@ A real-time chat application built with Node.js, Express, Socket.IO and PostgreS
 * **Backend:** Node.js, Express 5
 * **Real-time:** Socket.IO
 * **Database:** PostgreSQL (hosted on Neon), accessed with `pg-promise`
-* **Security:** `bcrypt`, `jsonwebtoken`
+* **Security:** `bcrypt`, `jsonwebtoken`, `express-rate-limit`
 * **Frontend:** Plain HTML, CSS and JavaScript
 * **Deployment:** Docker, Render
 
@@ -39,7 +40,7 @@ Dockerfile            Container image
 
 ## Local Setup
 
-You need Node.js 20 or newer and a PostgreSQL database that accepts SSL connections, such as Neon.
+You need Node.js 20 or newer and a PostgreSQL database that accepts SSL connections with a trusted certificate, such as Neon.
 
 1. Clone the repository and install the dependencies:
    ```bash
@@ -53,7 +54,12 @@ You need Node.js 20 or newer and a PostgreSQL database that accepts SSL connecti
    DATABASE_URL=postgresql://your_user:your_password@endpoint.neon.tech/dbname?sslmode=require
    JWT_SECRET=your_super_secret_key
    ```
-   `PORT` is optional and defaults to 9000.
+   | Variable | Needed | Meaning |
+   | --- | --- | --- |
+   | `DATABASE_URL` | Yes | PostgreSQL connection string |
+   | `JWT_SECRET` | Yes | Secret used to sign tokens. The server does not start without it. Use a long random value |
+   | `PORT` | No | Defaults to 9000 |
+   | `TRUST_PROXY` | No | Number of proxies in front of the app. Defaults to 3 on Render and 0 elsewhere |
 3. Create the tables:
    ```bash
    node scripts/init_db.js
@@ -93,6 +99,7 @@ Connect with the token: `io({ auth: { token } })`.
 | Client to server | `typing`, `stop typing` | none |
 | Server to client | `chat history` | list of `{ username, text }` |
 | Server to client | `chat message`, `private message` | `{ username, text }` |
+| Server to client | `chat error` | reason a message was refused |
 | Server to client | `online users` | list of usernames |
 | Server to client | `user typing`, `user stopped typing` | username |
 
@@ -104,8 +111,18 @@ One Node.js process serves the pages, handles login over HTTP, and keeps the Soc
 * **Private message:** the server looks up the target's socket id in an in-memory `Map` and sends with `io.to(socketId)`. The sender gets a copy.
 * **Identity:** the username comes from the verified JWT, not from the message, so a client cannot send as someone else.
 
+## Security
+
+* **Sign-up rules:** usernames are 3 to 20 letters, numbers or underscores. Passwords are 8 to 72 characters.
+* **Login limits:** 10 wrong passwords per username and IP address, and 100 login or register requests per IP address, every 15 minutes.
+* **Message limits:** 2,000 characters per message, and 10 messages per user every 10 seconds.
+* **Login answers:** an unknown username and a wrong password get the same reply.
+* **User text** is shown as plain text, so it cannot run as HTML.
+* **Database:** the server certificate is verified, and values are passed as SQL parameters.
+* **Container:** runs as a non-root user.
+
 ## Known Limitations
-* Online users are kept in the memory of one process, so the app runs as a single instance.
+* Online users and rate limits are kept in the memory of one process, so the app runs as a single instance and limits reset on restart.
 * Only the latest tab of an account receives private messages.
-* The token is checked only when the socket connects, so an open connection outlives the 1 hour expiry.
-* There is no rate limiting and there are no automated tests yet.
+* If the connection fails, for example during a server restart, the page sends you back to login.
+* There are no automated tests yet.
