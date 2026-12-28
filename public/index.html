@@ -280,10 +280,14 @@
             messageDiv.classList.add('message');
             if (isSelf) messageDiv.classList.add('self');
 
-            messageDiv.innerHTML = `
-                <div class="message-username">${user}</div>
-                <div class="message-bubble">${text}</div>
-            `;
+            // textContent shows user input as plain text, so it can never run as HTML
+            const nameDiv = document.createElement('div');
+            nameDiv.className = 'message-username';
+            nameDiv.textContent = user;
+            const bubbleDiv = document.createElement('div');
+            bubbleDiv.className = 'message-bubble';
+            bubbleDiv.textContent = text;
+            messageDiv.append(nameDiv, bubbleDiv);
             messages.appendChild(messageDiv);
             messages.scrollTop = messages.scrollHeight; // Auto-scroll down
         }
