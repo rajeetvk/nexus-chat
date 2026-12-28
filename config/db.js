@@ -1,8 +1,8 @@
 // Import pg-promise and initialize it
 const pgp = require('pg-promise')();
 
-// Tell the underlying 'pg' library to allow SSL (Required for Neon)
-pgp.pg.defaults.ssl = { rejectUnauthorized: false };
+// Use SSL (required for Neon) and check that the server certificate is genuine
+pgp.pg.defaults.ssl = { rejectUnauthorized: true };
 
 // Connect to the database using your connection string
 const db = pgp(process.env.DATABASE_URL);
