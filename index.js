@@ -42,7 +42,12 @@ io.on('connection', (socket) => {
     onlineUsers.set(socket.user.username, socket.id);
     io.emit('online users', Array.from(onlineUsers.keys()));
 
-    db.any('SELECT users.username, messages.text FROM messages JOIN users ON messages.user_id = users.id ORDER BY messages.created_at ASC LIMIT 50')
+    // Take the newest 50 messages, then put them back in reading order
+    db.any(`SELECT username, text FROM (
+                SELECT messages.id, users.username, messages.text
+                FROM messages JOIN users ON messages.user_id = users.id
+                ORDER BY messages.id DESC LIMIT 50
+            ) AS latest ORDER BY id ASC`)
         .then(history => {
             socket.emit('chat history', history);
         })
