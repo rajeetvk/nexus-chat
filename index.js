@@ -17,8 +17,22 @@ const io = new Server(server);
 
 const onlineUsers = new Map();
 
+const MAX_LENGTH = 2000;   // characters in one message
+const MAX_MESSAGES = 10;   // messages per user...
+const MESSAGE_WINDOW = 10 * 1000; // ...in 10 seconds
+const messageCounts = new Map();
 
+// Returns the reason a message is refused, or null when it is fine
+function checkMessage(userId, text) {
+    if (typeof text !== 'string' || !text.trim()) return 'Message is empty.';
+    if (text.length > MAX_LENGTH) return `Message is too long. The limit is ${MAX_LENGTH} characters.`;
 
+    const count = messageCounts.get(userId) || 0;
+    if (count >= MAX_MESSAGES) return 'You are sending messages too fast. Please wait a few seconds.';
+    if (count === 0) setTimeout(() => messageCounts.delete(userId), MESSAGE_WINDOW);
+    messageCounts.set(userId, count + 1);
+    return null;
+}
 
 // Behind a proxy, read the visitor's real IP address (used by the rate limits).
 // 3 is what Render users report. Set TRUST_PROXY if your host uses another number.
@@ -65,6 +79,9 @@ io.on('connection', (socket) => {
         });
 
     socket.on('chat message', async (msg) => {
+        const problem = checkMessage(socket.user.id, msg);
+        if (problem) return socket.emit('chat error', problem);
+
         try {
             await db.none('INSERT INTO messages (user_id,text) VALUES ($1,$2)', [socket.user.id, msg]);
 
@@ -77,7 +94,10 @@ io.on('connection', (socket) => {
     });
     socket.on('private message', (data) => {
         const { targetUsername, text } = data || {};
-        if (typeof targetUsername !== 'string' || typeof text !== 'string' || !text) return;
+        if (typeof targetUsername !== 'string') return;
+
+        const problem = checkMessage(socket.user.id, text);
+        if (problem) return socket.emit('chat error', problem);
 
         const targetSocketId = onlineUsers.get(targetUsername);
 

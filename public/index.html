@@ -240,7 +240,7 @@
 
         <div class="input-area">
             <form class="form-container" id="form">
-                <input type="text" id="input" class="input-box" placeholder="Type a message..." autocomplete="off" />
+                <input type="text" id="input" class="input-box" placeholder="Type a message..." maxlength="2000" autocomplete="off" />
                 <button class="send-btn" type="submit">
                     <svg viewBox="0 0 24 24">
                         <path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"></path>
@@ -377,6 +377,11 @@
 
         socket.on('user stopped typing', () => {
             typingIndicator.innerText = '';
+        });
+
+        // Show why the server refused a message
+        socket.on('chat error', (reason) => {
+            typingIndicator.textContent = reason;
         });
 
         // 6. Send a Message
