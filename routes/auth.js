@@ -1,10 +1,14 @@
 const express = require('express');
 const router = express.Router();
+const crypto = require('crypto');
 const bcrypt = require('bcrypt');
 const jwt = require('jsonwebtoken');
 const db = require('../config/db');
 
 const USERNAME_RULE = /^[A-Za-z0-9_]{3,20}$/;
+
+// Hash of a random value, compared when the username does not exist
+const DUMMY_HASH = bcrypt.hashSync(crypto.randomBytes(16).toString('hex'), 10);
 
 
 
@@ -49,16 +53,16 @@ router.post('/register', async (req, res) => {
 
 router.post('/login', async (req, res) => {
     try {
-        const { username, password } = req.body;
-        const users = await db.any('SELECT * FROM users WHERE username=$1', [username]);
-        if (users.length === 0) {
-            return res.status(400).json({ error: "Invalid username or password" });
+        const { username, password } = req.body || {};
+        if (typeof username !== 'string' || typeof password !== 'string') {
+            return res.status(400).json({ error: "Please provide username and password" });
         }
-        const user = users[0];
+        const user = await db.oneOrNone('SELECT * FROM users WHERE username=$1', [username]);
 
-        const ismatch = await bcrypt.compare(password, user.password);
-        if (!ismatch) {
-            return res.status(400).json({ error: "Invalid username or password." });
+        // Always run bcrypt and send one message, so nobody can tell which usernames exist
+        const ismatch = await bcrypt.compare(password, user ? user.password : DUMMY_HASH);
+        if (!user || !ismatch) {
+            return res.status(401).json({ error: "Invalid username or password" });
         }
 
         const token = jwt.sign(
