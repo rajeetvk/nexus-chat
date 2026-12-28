@@ -329,8 +329,8 @@
 
                 li.innerHTML = `
                     <span style="width: 8px; height: 8px; background-color: #10b981; border-radius: 50%; box-shadow: 0 0 8px rgba(16, 185, 129, 0.6);"></span>
-                    ${user} ${user === myUsername ? '(You)' : ''}
                 `;
+                li.append(`${user} ${user === myUsername ? '(You)' : ''}`); // added as plain text
 
                 if (user !== myUsername) {
                     li.addEventListener('mouseenter', () => li.style.background = 'rgba(255,255,255,0.05)');
