@@ -58,7 +58,10 @@ io.on('connection', (socket) => {
             console.error('Error saving message:', error);
         }
     });
-    socket.on('private message', ({ targetUsername, text }) => {
+    socket.on('private message', (data) => {
+        const { targetUsername, text } = data || {};
+        if (typeof targetUsername !== 'string' || typeof text !== 'string' || !text) return;
+
         const targetSocketId = onlineUsers.get(targetUsername);
 
         if (targetSocketId) {
