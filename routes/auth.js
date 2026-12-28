@@ -3,9 +3,25 @@ const router = express.Router();
 const crypto = require('crypto');
 const bcrypt = require('bcrypt');
 const jwt = require('jsonwebtoken');
+const { rateLimit, ipKeyGenerator } = require('express-rate-limit');
 const db = require('../config/db');
 
 const USERNAME_RULE = /^[A-Za-z0-9_]{3,20}$/;
+
+const WINDOW = 15 * 60 * 1000; // 15 minutes
+const tooMany = { error: "Too many attempts. Please try again in 15 minutes." };
+
+// At most 100 login or register requests from one IP address
+router.use(rateLimit({ windowMs: WINDOW, limit: 100, message: tooMany }));
+
+// At most 10 wrong passwords for one username from one IP address
+const loginLimiter = rateLimit({
+    windowMs: WINDOW,
+    limit: 10,
+    skipSuccessfulRequests: true,
+    keyGenerator: (req) => `${ipKeyGenerator(req.ip)}|${String(req.body?.username).toLowerCase()}`,
+    message: tooMany
+});
 
 // Hash of a random value, compared when the username does not exist
 const DUMMY_HASH = bcrypt.hashSync(crypto.randomBytes(16).toString('hex'), 10);
@@ -51,7 +67,7 @@ router.post('/register', async (req, res) => {
 
 // 2. USER LOGIN
 
-router.post('/login', async (req, res) => {
+router.post('/login', loginLimiter, async (req, res) => {
     try {
         const { username, password } = req.body || {};
         if (typeof username !== 'string' || typeof password !== 'string') {

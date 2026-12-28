@@ -20,6 +20,10 @@ const onlineUsers = new Map();
 
 
 
+// Behind a proxy, read the visitor's real IP address (used by the rate limits).
+// 3 is what Render users report. Set TRUST_PROXY if your host uses another number.
+app.set('trust proxy', Number(process.env.TRUST_PROXY || (process.env.RENDER ? 3 : 0)));
+
 // Middleware to parse incoming JSON data from forms
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
