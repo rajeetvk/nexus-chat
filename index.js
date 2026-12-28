@@ -8,6 +8,11 @@ const server = http.createServer(app);
 const { Server } = require("socket.io");
 const jwt = require('jsonwebtoken');
 
+if (!process.env.JWT_SECRET) {
+    console.error('JWT_SECRET is missing. Add it to your environment variables.');
+    process.exit(1);
+}
+
 const io = new Server(server);
 
 const onlineUsers = new Map();
