@@ -45,6 +45,9 @@ io.on('connection', (socket) => {
     db.any('SELECT users.username, messages.text FROM messages JOIN users ON messages.user_id = users.id ORDER BY messages.created_at ASC LIMIT 50')
         .then(history => {
             socket.emit('chat history', history);
+        })
+        .catch(error => {
+            console.error('Error loading chat history:', error);
         });
 
     socket.on('chat message', async (msg) => {
