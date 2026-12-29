@@ -98,7 +98,10 @@ function drawChatList() {
             badge.title = `${unread} unread`;
             button.append(badge);
         }
-        button.addEventListener('click', () => openChat(key));
+        button.addEventListener('click', () => {
+            showChatScreen();
+            openChat(key);
+        });
         const row = element('li', '');
         row.append(button);
         return row;
@@ -203,7 +206,36 @@ function drawTyping() {
 
 // ---------- Opening and reading chats ----------
 
-const isWatching = (key) => key === activeKey && document.visibilityState === 'visible';
+// On a phone the chat list and the chat are two screens. The phone's own Back
+// button also returns to the list, because opening a chat adds a history entry.
+const phone = window.matchMedia('(max-width: 720px)');
+const isChatOpen = () => document.body.classList.contains('chat-open');
+
+function showChatScreen() {
+    if (!phone.matches || isChatOpen()) return;
+    history.pushState({ chatOpen: true }, '');
+    document.body.classList.add('chat-open');
+}
+
+window.addEventListener('popstate', (event) => {
+    stopTyping();
+    document.body.classList.toggle('chat-open', Boolean(event.state?.chatOpen));
+    drawMessages(true);
+    markSeen();
+});
+document.getElementById('back').addEventListener('click', () => history.back());
+phone.addEventListener('change', () => markSeen());
+
+// Keep the newest message in view when the phone keyboard opens
+let lastHeight = messagesBox.clientHeight;
+new ResizeObserver(() => {
+    const fromBottom = messagesBox.scrollHeight - messagesBox.scrollTop - lastHeight;
+    if (fromBottom < 80) messagesBox.scrollTop = messagesBox.scrollHeight;
+    lastHeight = messagesBox.clientHeight;
+}).observe(messagesBox);
+
+const isWatching = (key) => key === activeKey && document.visibilityState === 'visible'
+    && (!phone.matches || isChatOpen());
 
 async function loadChat(key) {
     try {
@@ -229,10 +261,10 @@ function openChat(key) {
     drawMessages(true);
     drawTyping();
     markSeen();
-    input.focus();
+    if (!phone.matches) input.focus(); // on a phone this would open the keyboard
 }
 
-// "Seen" means this chat is open and the browser tab is visible
+// "Seen" means this chat is on the screen and the browser tab is visible
 function markSeen() {
     if (!isWatching(activeKey)) return;
     const chat = getChat(activeKey);
@@ -402,6 +434,9 @@ form.addEventListener('submit', (event) => {
 });
 
 // ---------- Start ----------
+
+// After a refresh on a phone, show the list again
+if (history.state?.chatOpen) history.replaceState(null, '');
 
 function logout() {
     sessionStorage.removeItem('chat_token');

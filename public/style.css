@@ -475,3 +475,77 @@ button {
     flex: 1;
     min-width: 0;
 }
+
+/* On a phone the chat list and the chat are two separate screens */
+@media (max-width: 720px) {
+    .chat-page {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .sidebar {
+        border-right: none;
+    }
+
+    .chat-page.chat-open .sidebar,
+    .chat-page:not(.chat-open) .chat {
+        display: none;
+    }
+
+    .chat-item {
+        min-height: 56px;
+    }
+
+    .chat-item.active {
+        background: transparent;
+        box-shadow: none;
+        font-weight: inherit;
+    }
+
+    .account-bar {
+        padding-bottom: calc(8px + env(safe-area-inset-bottom));
+    }
+
+    .chat-header {
+        height: 60px;
+        padding: 0 16px 0 4px;
+        gap: 4px;
+        border-bottom: none;
+        background: var(--blue);
+        color: white;
+    }
+
+    .chat-heading p {
+        color: white;
+    }
+
+    .back {
+        display: grid;
+        place-items: center;
+        flex: none;
+        width: 44px;
+        height: 44px;
+        border: none;
+        background: none;
+        color: white;
+    }
+
+    .connection,
+    .typing-indicator {
+        padding-left: 16px;
+        padding-right: 16px;
+    }
+
+    .day {
+        padding: 10px 16px 6px;
+    }
+
+    .message {
+        grid-template-columns: 4.25rem minmax(0, 1fr) auto;
+        column-gap: 6px;
+        padding: 4px 16px;
+    }
+
+    .message-form {
+        padding: 8px 12px calc(8px + env(safe-area-inset-bottom));
+    }
+}
