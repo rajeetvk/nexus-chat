@@ -1,5 +1,6 @@
 require('dotenv').config();
 const db = require('./config/db'); // Load and test the database connection
+const createTables = require('./config/schema');
 const express = require("express");
 const app = express();
 const http = require('http');
@@ -130,6 +131,11 @@ socket.on('disconnect', () => {
 
 
 const PORT = process.env.PORT || 9000;
-server.listen(PORT, () => {
-    console.log(`server is running on port ${PORT}`);
-})
+
+// Make sure all tables exist before accepting users
+createTables()
+    .then(() => server.listen(PORT, () => console.log(`server is running on port ${PORT}`)))
+    .catch((error) => {
+        console.error('Could not prepare the database:', error);
+        process.exit(1);
+    });
