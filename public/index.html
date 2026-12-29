@@ -205,6 +205,125 @@
             fill: currentColor;
             transform: translateX(2px);
         }
+
+        /* Chat list */
+        .list-title {
+            color: var(--text-muted);
+            font-size: 13px;
+            font-weight: 500;
+            margin-bottom: 15px;
+        }
+
+        .chat-list {
+            list-style: none;
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+        }
+
+        .chat-item {
+            width: 100%;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 9px 10px;
+            border: none;
+            border-radius: 8px;
+            background: transparent;
+            color: #e2e8f0;
+            font: inherit;
+            font-size: 15px;
+            text-align: left;
+            cursor: pointer;
+        }
+
+        .chat-item:hover {
+            background: rgba(255, 255, 255, 0.05);
+        }
+
+        .chat-item.active {
+            background: rgba(99, 102, 241, 0.25);
+        }
+
+        .chat-name {
+            flex: 1;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        .dot {
+            flex: none;
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: #475569;
+        }
+
+        .dot.online {
+            background: #10b981;
+        }
+
+        .badge {
+            min-width: 20px;
+            padding: 1px 6px;
+            border-radius: 10px;
+            background: var(--primary);
+            color: white;
+            font-size: 12px;
+            text-align: center;
+        }
+
+        .chat-title,
+        .connection {
+            padding: 12px 30px;
+            font-size: 14px;
+            font-weight: 500;
+            text-align: center;
+        }
+
+        .chat-title {
+            background: rgba(99, 102, 241, 0.1);
+            border-bottom: 1px solid var(--border);
+            color: #a5b4fc;
+        }
+
+        .connection {
+            background: #78350f;
+            color: #fef3c7;
+        }
+
+        .message-bubble {
+            overflow-wrap: anywhere;
+        }
+
+        .message-info {
+            margin: 4px 12px 0;
+            font-size: 12px;
+            color: var(--text-muted);
+        }
+
+        .message.self .message-info {
+            text-align: right;
+        }
+
+        .message-info .seen {
+            color: #38bdf8;
+        }
+
+        .retry {
+            border: none;
+            background: none;
+            color: #fca5a5;
+            font: inherit;
+            text-decoration: underline;
+            cursor: pointer;
+        }
+
+        .empty {
+            margin: auto;
+            color: var(--text-muted);
+        }
     </style>
 </head>
 
@@ -214,24 +333,19 @@
         <div class="logo">Nexus Chat</div>
 
         <div class="online-users-container" style="flex: 1; overflow-y: auto; margin-bottom: 20px;">
-            <h3
-                style="color: var(--text-muted); font-size: 13px; margin-bottom: 15px; text-transform: uppercase; letter-spacing: 1px;">
-                Active Users</h3>
-            <ul id="online-users-list" style="list-style: none; display: flex; flex-direction: column; gap: 12px;">
-                <!-- Active users go here -->
-            </ul>
+            <h3 class="list-title">Chats</h3>
+            <ul id="chat-list" class="chat-list"></ul>
         </div>
 
         <div class="user-profile">
             <span id="current-username">Loading...</span>
-            <button class="logout-btn" onclick="logout()">Logout</button>
+            <button class="logout-btn" id="logout">Logout</button>
         </div>
     </div>
 
     <div class="chat-container">
-        <div id="chat-mode-indicator" style="background: rgba(99, 102, 241, 0.1); padding: 12px 30px; border-bottom: 1px solid var(--border); font-size: 14px; font-weight: 500; color: #818cf8; text-align: center;">
-            Global Chat Room
-        </div>
+        <div id="chat-title" class="chat-title">Global Chat</div>
+        <div id="connection" class="connection" role="status" hidden>Connection lost. Reconnecting...</div>
         <div class="messages" id="messages">
             <!-- Messages go here -->
         </div>
@@ -251,165 +365,7 @@
     </div>
 
     <script src="/socket.io/socket.io.js"></script>
-    <script>
-        // 1. Verify User has VIP Wristband
-        const token = sessionStorage.getItem('chat_token');
-        const myUsername = sessionStorage.getItem('chat_username');
-
-        document.getElementById('current-username').innerText = myUsername;
-
-        // 2. Connect to Socket.io with the Wristband
-        const socket = io({
-            auth: { token: token }
-        });
-
-        // 3. Security Error Handling
-        socket.on('connect_error', (err) => {
-            console.error("Connection failed:", err.message);
-            logout(); // Kick them out if token is fake/expired
-        });
-
-        // The server closes the connection when the token expires.
-        // Connecting again is refused, and connect_error then opens the login page.
-        socket.on('disconnect', (reason) => {
-            if (reason === 'io server disconnect') socket.connect();
-        });
-
-        const messages = document.getElementById('messages');
-        const form = document.getElementById('form');
-        const input = document.getElementById('input');
-
-        // Render a single message bubble
-        function appendMessage(user, text) {
-            const isSelf = user === myUsername;
-            const messageDiv = document.createElement('div');
-            messageDiv.classList.add('message');
-            if (isSelf) messageDiv.classList.add('self');
-
-            // textContent shows user input as plain text, so it can never run as HTML
-            const nameDiv = document.createElement('div');
-            nameDiv.className = 'message-username';
-            nameDiv.textContent = user;
-            const bubbleDiv = document.createElement('div');
-            bubbleDiv.className = 'message-bubble';
-            bubbleDiv.textContent = text;
-            messageDiv.append(nameDiv, bubbleDiv);
-            messages.appendChild(messageDiv);
-            messages.scrollTop = messages.scrollHeight; // Auto-scroll down
-        }
-
-        // 4. Load History (Only runs when you first connect)
-        socket.on('chat history', (historyArray) => {
-            messages.innerHTML = ''; // Clear loading state
-            historyArray.forEach(msg => {
-                appendMessage(msg.username, msg.text);
-            });
-        });
-
-        // --- Render Online Users List ---
-        const onlineUsersList = document.getElementById('online-users-list');
-        let privateTarget = null;
-        const modeIndicator = document.getElementById('chat-mode-indicator');
-
-        socket.on('online users', (usersArray) => {
-            onlineUsersList.innerHTML = '';
-            
-            // If the person we were chatting with goes offline, reset to global
-            if (privateTarget && !usersArray.includes(privateTarget)) {
-                privateTarget = null;
-                modeIndicator.innerText = 'Global Chat Room';
-            }
-
-            usersArray.forEach(user => {
-                const li = document.createElement('li');
-                li.style.display = 'flex';
-                li.style.alignItems = 'center';
-                li.style.gap = '10px';
-                li.style.color = user === myUsername ? '#818cf8' : '#e2e8f0';
-                li.style.fontSize = '15px';
-                li.style.fontWeight = user === myUsername ? '600' : '400';
-                li.style.cursor = user === myUsername ? 'default' : 'pointer';
-                li.style.padding = '6px 10px';
-                li.style.borderRadius = '8px';
-                li.style.transition = 'background 0.2s';
-
-                li.innerHTML = `
-                    <span style="width: 8px; height: 8px; background-color: #10b981; border-radius: 50%; box-shadow: 0 0 8px rgba(16, 185, 129, 0.6);"></span>
-                `;
-                li.append(`${user} ${user === myUsername ? '(You)' : ''}`); // added as plain text
-
-                if (user !== myUsername) {
-                    li.addEventListener('mouseenter', () => li.style.background = 'rgba(255,255,255,0.05)');
-                    li.addEventListener('mouseleave', () => li.style.background = 'transparent');
-                    
-                    li.addEventListener('click', () => {
-                        if (privateTarget === user) {
-                            privateTarget = null;
-                            modeIndicator.innerText = 'Global Chat Room';
-                        } else {
-                            privateTarget = user;
-                            modeIndicator.innerText = `🔒 Private Chat with: ${user}`;
-                        }
-                    });
-                }
-                onlineUsersList.appendChild(li);
-            });
-        });
-
-        // 5. Receive a New Live Message
-        socket.on('chat message', (data) => {
-            appendMessage(data.username, data.text);
-        });
-
-        socket.on('private message', (data) => {
-            appendMessage(data.username, `🔒 [Private] ${data.text}`);
-        });
-
-        // --- Typing Indicator Logic ---
-        const typingIndicator = document.getElementById('typing-indicator');
-        let typingTimeout;
-
-        input.addEventListener('input', () => {
-            socket.emit('typing');
-            clearTimeout(typingTimeout);
-            typingTimeout = setTimeout(() => {
-                socket.emit('stop typing');
-            }, 2000);
-        });
-
-        socket.on('user typing', (username) => {
-            typingIndicator.innerText = `${username} is typing...`;
-        });
-
-        socket.on('user stopped typing', () => {
-            typingIndicator.innerText = '';
-        });
-
-        // Show why the server refused a message
-        socket.on('chat error', (reason) => {
-            typingIndicator.textContent = reason;
-        });
-
-        // 6. Send a Message
-        form.addEventListener('submit', (e) => {
-            e.preventDefault();
-            if (input.value) {
-                if (privateTarget) {
-                    socket.emit('private message', { targetUsername: privateTarget, text: input.value });
-                } else {
-                    socket.emit('chat message', input.value);
-                }
-                input.value = '';
-            }
-        });
-
-        // Logout function
-        function logout() {
-            sessionStorage.removeItem('chat_token');
-            sessionStorage.removeItem('chat_username');
-            window.location.href = '/login.html';
-        }
-    </script>
+    <script src="/chat.js"></script>
 </body>
 
 </html>
