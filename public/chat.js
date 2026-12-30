@@ -3,6 +3,7 @@ const me = sessionStorage.getItem('chat_username');
 
 const chatList = document.getElementById('chat-list');
 const chatTitle = document.getElementById('chat-title');
+const chatStatus = document.getElementById('chat-status');
 const connectionBar = document.getElementById('connection');
 const messagesBox = document.getElementById('messages');
 const typingIndicator = document.getElementById('typing-indicator');
@@ -90,64 +91,108 @@ function drawChatList() {
             dot.title = isOnline ? 'Online' : 'Offline';
             button.append(dot);
         }
-        button.append(element('span', 'chat-name', key === GLOBAL ? 'Global Chat' : key));
+        button.append(element('span', 'chat-name', key === GLOBAL ? 'Global chat' : key));
         const unread = chats.get(key)?.unread || 0;
         if (unread) {
             const badge = element('span', 'badge', unread > 99 ? '99+' : unread);
             badge.title = `${unread} unread`;
             button.append(badge);
         }
-        button.addEventListener('click', () => openChat(key));
+        button.addEventListener('click', () => {
+            showChatScreen();
+            openChat(key);
+        });
         const row = element('li', '');
         row.append(button);
         return row;
     }));
 
-    chatTitle.textContent = activeKey === GLOBAL ? 'Global Chat'
-        : `Private chat with ${activeKey} (${onlineUsers.includes(activeKey) ? 'online' : 'offline'})`;
+    chatTitle.textContent = activeKey === GLOBAL ? 'Global chat' : activeKey;
+    chatStatus.textContent = activeKey === GLOBAL ? `${onlineUsers.length} online`
+        : onlineUsers.includes(activeKey) ? 'Online' : 'Offline';
 }
 
-function drawMessage(from, text, info) {
-    const row = element('div', from === me ? 'message self' : 'message');
-    const infoLine = element('div', 'message-info');
-    infoLine.append(...info);
-    row.append(element('div', 'message-username', from), element('div', 'message-bubble', text), infoLine);
+// One row: time, text and, for my own messages, what happened to it
+function drawRow({ from, text, at, info, isFirst }) {
+    const row = element('div', 'message');
+    if (from === me) row.classList.add('self');
+    if (isFirst) {
+        row.classList.add('first');
+        row.append(element('div', 'message-username', from === me ? 'You' : from));
+    }
+    const time = element('time', 'message-time', at.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
+    time.dateTime = at.toISOString();
+    time.title = at.toLocaleString();
+    row.append(time, element('div', 'message-text', text));
+    if (info) row.append(info);
     return row;
 }
 
-const TICKS = { sent: ['✓', 'Sent'], delivered: ['✓✓', 'Delivered'], seen: ['✓✓', 'Seen'] };
+const STATUS_NAMES = { sent: 'Sent', delivered: 'Delivered', seen: 'Seen' };
+const ONE_TICK = '<path d="M2 6.5l3.5 3.5L12 2.5"/>';
+const TWO_TICKS = '<path d="M1 6.5L4.5 10 11 2.5M8.5 10L15.5 2.5"/>';
 
-function drawSaved(message) {
-    const time = new Date(message.createdAt);
-    const info = [element('span', '', time.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }))];
-    info[0].title = time.toLocaleString();
-    if (message.from === me && message.status) {
-        const [ticks, label] = TICKS[message.status];
-        info.push(element('span', message.status, ` ${ticks} ${label}`));
-    }
-    return drawMessage(message.from, message.text, info);
+// The newest message with a status also shows it as a word. Earlier ones show only the ticks.
+function drawStatus(status, showWord) {
+    const info = element('div', `message-info ${status}`, showWord ? STATUS_NAMES[status] : '');
+    info.title = STATUS_NAMES[status];
+    info.insertAdjacentHTML('beforeend', `<svg class="ticks" viewBox="0 0 17 12" role="img" aria-label="${STATUS_NAMES[status]}">${status === 'sent' ? ONE_TICK : TWO_TICKS}</svg>`);
+    return info;
 }
 
-function drawUnsent(item) {
-    if (!item.error) return drawMessage(me, item.text, ['Sending...']);
-    const retry = element('button', 'retry', 'Try again');
+function drawUnsentStatus(item) {
+    if (!item.error) return element('div', 'message-info', 'Sending...');
+    const info = element('div', 'message-info failed', `Not sent. ${item.error} `);
+    const retry = element('button', 'link-button retry', 'Try again');
     retry.type = 'button';
     retry.addEventListener('click', () => {
         item.error = null;
         drawMessages();
         sendWaiting();
     });
-    return drawMessage(me, item.text, [`Not sent. ${item.error} `, retry]);
+    info.append(retry);
+    return info;
+}
+
+function dayName(date) {
+    const today = new Date();
+    const yesterday = new Date();
+    yesterday.setDate(today.getDate() - 1);
+    if (date.toDateString() === today.toDateString()) return 'Today';
+    if (date.toDateString() === yesterday.toDateString()) return 'Yesterday';
+    return date.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 }
 
 function drawMessages(scrollDown = false) {
     const nearBottom = messagesBox.scrollHeight - messagesBox.scrollTop - messagesBox.clientHeight < 80;
     const chat = getChat(activeKey);
-    const rows = [
-        ...inOrder(chat).map(drawSaved),
-        ...unsent.filter((item) => item.key === activeKey).map(drawUnsent)
+    const saved = inOrder(chat);
+    const lastWithStatus = saved.findLast((message) => message.from === me && message.status);
+    const all = [
+        ...saved.map((message) => ({
+            from: message.from,
+            text: message.text,
+            at: new Date(message.createdAt),
+            info: message.from === me && message.status ? drawStatus(message.status, message === lastWithStatus) : null
+        })),
+        ...unsent.filter((item) => item.key === activeKey).map((item) => ({
+            from: me, text: item.text, at: item.at, info: drawUnsentStatus(item)
+        }))
     ];
-    if (rows.length === 0) rows.push(element('div', 'empty', chat.loaded ? 'No messages yet. Say hello!' : 'Loading...'));
+
+    const rows = [];
+    let previous = null;
+    for (const message of all) {
+        const isNewDay = !previous || previous.at.toDateString() !== message.at.toDateString();
+        if (isNewDay) rows.push(element('div', 'day', dayName(message.at)));
+        // Show the name again when the sender changes or after a break of 5 minutes
+        message.isFirst = isNewDay || previous.from !== message.from || message.at - previous.at > 5 * 60 * 1000;
+        rows.push(drawRow(message));
+        previous = message;
+    }
+    if (rows.length === 0) {
+        rows.push(element('p', 'empty', chat.loaded ? 'No messages yet. Write the first one below.' : 'Loading messages...'));
+    }
     messagesBox.replaceChildren(...rows);
     if (nearBottom || scrollDown) messagesBox.scrollTop = messagesBox.scrollHeight;
 }
@@ -161,7 +206,36 @@ function drawTyping() {
 
 // ---------- Opening and reading chats ----------
 
-const isWatching = (key) => key === activeKey && document.visibilityState === 'visible';
+// On a phone the chat list and the chat are two screens. The phone's own Back
+// button also returns to the list, because opening a chat adds a history entry.
+const phone = window.matchMedia('(max-width: 720px)');
+const isChatOpen = () => document.body.classList.contains('chat-open');
+
+function showChatScreen() {
+    if (!phone.matches || isChatOpen()) return;
+    history.pushState({ chatOpen: true }, '');
+    document.body.classList.add('chat-open');
+}
+
+window.addEventListener('popstate', (event) => {
+    stopTyping();
+    document.body.classList.toggle('chat-open', Boolean(event.state?.chatOpen));
+    drawMessages(true);
+    markSeen();
+});
+document.getElementById('back').addEventListener('click', () => history.back());
+phone.addEventListener('change', () => markSeen());
+
+// Keep the newest message in view when the phone keyboard opens
+let lastHeight = messagesBox.clientHeight;
+new ResizeObserver(() => {
+    const fromBottom = messagesBox.scrollHeight - messagesBox.scrollTop - lastHeight;
+    if (fromBottom < 80) messagesBox.scrollTop = messagesBox.scrollHeight;
+    lastHeight = messagesBox.clientHeight;
+}).observe(messagesBox);
+
+const isWatching = (key) => key === activeKey && document.visibilityState === 'visible'
+    && (!phone.matches || isChatOpen());
 
 async function loadChat(key) {
     try {
@@ -187,10 +261,10 @@ function openChat(key) {
     drawMessages(true);
     drawTyping();
     markSeen();
-    input.focus();
+    if (!phone.matches) input.focus(); // on a phone this would open the keyboard
 }
 
-// "Seen" means this chat is open and the browser tab is visible
+// "Seen" means this chat is on the screen and the browser tab is visible
 function markSeen() {
     if (!isWatching(activeKey)) return;
     const chat = getChat(activeKey);
@@ -352,7 +426,7 @@ async function sendWaiting() {
 form.addEventListener('submit', (event) => {
     event.preventDefault();
     if (!input.value.trim()) return;
-    unsent.push({ key: activeKey, text: input.value, clientId: newId(), error: null });
+    unsent.push({ key: activeKey, text: input.value, clientId: newId(), at: new Date(), error: null });
     input.value = '';
     stopTyping();
     drawMessages(true);
@@ -360,6 +434,9 @@ form.addEventListener('submit', (event) => {
 });
 
 // ---------- Start ----------
+
+// After a refresh on a phone, show the list again
+if (history.state?.chatOpen) history.replaceState(null, '');
 
 function logout() {
     sessionStorage.removeItem('chat_token');
